@@ -31,10 +31,10 @@
             <button id="connect-btn">Connect</button>
         </div>
         <div id="agent-card-section">
-            <h2 class="collapsible-header">
-                <span class="toggle-icon">▼</span> Agent Card
+            <h2 class="collapsible-header collapsed">
+                <span class="toggle-icon">►</span> Agent Card
             </h2>
-            <div class="collapsible-content">
+            <div class="collapsible-content collapsed">
                 <div id="validation-errors">
                     <p class="placeholder-text">Connect to an agent to see its card.</p>
                 </div>
@@ -63,7 +63,7 @@
                 </div>
             </div>
             <div class="chat-input-container">
-                <input type="text" id="chat-input" placeholder="Type a message..." disabled>
+                <textarea id="chat-input" placeholder="Type a message..." disabled rows="3"></textarea>
                 <button id="send-btn" disabled>Send</button>
                 <label id="use-taskid-label" for="use-taskid-checkbox" class="use-taskid-label hidden">
                   <input type="checkbox" id="use-taskid-checkbox" disabled>

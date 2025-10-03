@@ -12,7 +12,7 @@ body {
 }
 
 .container {
-    max-width: 960px;
+    max-width: 1400px;
     margin: 0 auto 100px auto;
     background: #fff;
     padding: 20px;
@@ -181,17 +181,15 @@ h2 {
 }
 
 .message {
-    padding: 8px 12px;
-    border-radius: 18px;
+    padding: 12px 32px 12px 16px;
+    border-radius: 8px;
     margin-bottom: 8px;
-    max-width: 75%;
+    max-width: 90%;
     width: fit-content;
     cursor: pointer;
     transition: background-color 0.2s;
-    display: flex;
-    /* <-- Fix: Use flexbox for alignment */
-    align-items: center;
-    /* <-- Fix: Align items vertically */
+    display: block;
+    position: relative;
 }
 
 .message a {
@@ -281,7 +279,9 @@ h2 {
 
 /* <-- Fix: Styles for validation status */
 .validation-status {
-    margin-left: 8px;
+    position: absolute;
+    top: 8px;
+    right: 8px;
     font-size: 0.8em;
 }
 
@@ -439,7 +439,7 @@ h2 {
 }
 
 #chat-messages {
-    height: 300px;
+    height: 500px;
     overflow-y: auto;
     border: 1px solid #ddd;
     padding: 10px;

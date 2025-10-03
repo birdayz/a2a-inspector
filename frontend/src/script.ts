@@ -112,6 +112,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rawLogStore: Record<string, Record<string, any>> = {};
   const messageJsonStore: {[key: string]: AgentResponseEvent} = {};
+  const streamingMessages: Map<string, HTMLElement> = new Map();
   const logIdQueue: string[] = [];
   let initializationTimeout: ReturnType<typeof setTimeout>;
   let isProcessingLogQueue = false;
@@ -374,6 +375,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     contextId = null;
     previousTaskId = null;
+    streamingMessages.clear();
 
     // Get custom headers
     const customHeaders = getCustomHeaders();
@@ -446,6 +448,7 @@ document.addEventListener('DOMContentLoaded', () => {
         Object.keys(messageJsonStore).forEach(
           key => delete messageJsonStore[key],
         );
+        streamingMessages.clear();
       } else {
         validationErrorsContainer.innerHTML = `<p style="color: red;">Error initializing client: ${data.message}</p>`;
       }
@@ -499,15 +502,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const displayMessageId = `display-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     messageJsonStore[displayMessageId] = event;
 
-    // Show and enable the use-taskid checkbox if a response is received
-    if (useTaskIdLabel && useTaskIdCheckbox) {
-      useTaskIdLabel.classList.remove('hidden');
-      useTaskIdCheckbox.disabled = false;
-    }
-
     // Store previous task_id if present
     if (event.kind === 'task') {
       previousTaskId = event.id;
+      console.log('Stored previousTaskId:', previousTaskId);
+    }
+
+    // Show and enable the use-taskid checkbox only if we have a previous task ID
+    if (useTaskIdLabel && useTaskIdCheckbox && previousTaskId) {
+      useTaskIdLabel.classList.remove('hidden');
+      useTaskIdCheckbox.disabled = false;
     }
 
     const validationErrors = event.validation_errors || [];
@@ -588,17 +592,34 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'message': {
         const textPart = event.parts?.find(p => p.text);
         if (textPart && textPart.text) {
-          const renderedContent = DOMPurify.sanitize(
-            marked.parse(textPart.text) as string,
-          );
-          const messageHtml = `<span class="kind-chip kind-chip-message">${event.kind}</span> ${renderedContent}`;
-          appendMessage(
-            'agent',
-            messageHtml,
-            displayMessageId,
-            true,
-            validationErrors,
-          );
+          // Check if this is a streaming message by looking for existing message with same event.id
+          const isStreaming = streamingMessages.has(event.id);
+          
+          if (isStreaming) {
+            // For streaming messages, append just the text content
+            appendMessage(
+              'agent',
+              textPart.text,
+              displayMessageId,
+              true,
+              validationErrors,
+              event.id,
+            );
+          } else {
+            // First message gets the kind chip and sets up streaming
+            const renderedContent = DOMPurify.sanitize(
+              marked.parse(textPart.text) as string,
+            );
+            const messageHtml = `<span class="kind-chip kind-chip-message">${event.kind}</span> ${renderedContent}`;
+            appendMessage(
+              'agent',
+              messageHtml,
+              displayMessageId,
+              true,
+              validationErrors,
+              event.id,
+            );
+          }
         }
         break;
       }
@@ -656,51 +677,103 @@ document.addEventListener('DOMContentLoaded', () => {
     messageId: string,
     isHtml = false,
     validationErrors: string[] = [],
+    streamingId?: string,
   ) {
     const placeholder = chatMessages.querySelector('.placeholder-text');
     if (placeholder) placeholder.remove();
 
-    const messageElement = document.createElement('div');
-    messageElement.className = `message ${sender.replace(' ', '-')}`;
+    let messageElement: HTMLElement;
+    let messageContent: HTMLElement;
 
-    const messageContent = document.createElement('div');
-    messageContent.className = 'message-content';
-
-    if (isHtml) {
-      messageContent.innerHTML = content;
-    } else {
-      messageContent.textContent = content;
-    }
-
-    messageElement.appendChild(messageContent);
-
-    const statusIndicator = document.createElement('span');
-    statusIndicator.className = 'validation-status';
-    if (sender !== 'user') {
-      if (validationErrors.length > 0) {
-        statusIndicator.classList.add('invalid');
-        statusIndicator.textContent = '⚠️';
-        statusIndicator.title = validationErrors.join('\n');
+    // Check if this is a streaming message update
+    if (streamingId && streamingMessages.has(streamingId)) {
+      messageElement = streamingMessages.get(streamingId)!;
+      messageContent = messageElement.querySelector('.message-content')!;
+      
+      // Append new content to existing message
+      if (isHtml) {
+        // For HTML content, we need to extract the raw text, append, and re-render
+        // Get existing raw text from element's data attribute if available, otherwise extract from HTML
+        const existingRawText = messageElement.getAttribute('data-raw-text') || '';
+        const newRawText = existingRawText + content;
+        
+        // Store the raw text for future appends
+        messageElement.setAttribute('data-raw-text', newRawText);
+        
+        // Re-render the complete text as markdown with the kind chip
+        const renderedContent = DOMPurify.sanitize(marked.parse(newRawText) as string);
+        const messageHtml = `<span class="kind-chip kind-chip-message">message</span> ${renderedContent}`;
+        messageContent.innerHTML = messageHtml;
       } else {
-        statusIndicator.classList.add('valid');
-        statusIndicator.textContent = '✅';
-        statusIndicator.title = 'Message is compliant';
+        messageContent.textContent = (messageContent.textContent || '') + content;
       }
-      messageElement.appendChild(statusIndicator);
+    } else {
+      // Create new message element
+      messageElement = document.createElement('div');
+      messageElement.className = `message ${sender.replace(' ', '-')}`;
+
+      messageContent = document.createElement('div');
+      messageContent.className = 'message-content';
+
+      if (isHtml) {
+        messageContent.innerHTML = content;
+        // If this is a streaming message, extract and store the raw text for future appends
+        if (streamingId) {
+          const tempDiv = document.createElement('div');
+          tempDiv.innerHTML = content;
+          // Extract text after the kind chip
+          const kindChip = tempDiv.querySelector('.kind-chip');
+          let rawText = '';
+          if (kindChip && kindChip.nextSibling) {
+            const clonedDiv = tempDiv.cloneNode(true) as HTMLElement;
+            const clonedKindChip = clonedDiv.querySelector('.kind-chip');
+            clonedKindChip?.remove();
+            rawText = (clonedDiv.textContent || clonedDiv.innerText || '').trim();
+          } else {
+            rawText = tempDiv.textContent || tempDiv.innerText || '';
+          }
+          messageElement.setAttribute('data-raw-text', rawText);
+        }
+      } else {
+        messageContent.textContent = content;
+      }
+
+      messageElement.appendChild(messageContent);
+
+      const statusIndicator = document.createElement('span');
+      statusIndicator.className = 'validation-status';
+      if (sender !== 'user') {
+        if (validationErrors.length > 0) {
+          statusIndicator.classList.add('invalid');
+          statusIndicator.textContent = '⚠️';
+          statusIndicator.title = validationErrors.join('\n');
+        } else {
+          statusIndicator.classList.add('valid');
+          statusIndicator.textContent = '✅';
+          statusIndicator.title = 'Message is compliant';
+        }
+        messageElement.appendChild(statusIndicator);
+      }
+
+      messageElement.addEventListener('click', (e: MouseEvent) => {
+        const target = e.target as HTMLElement;
+        if (target.tagName !== 'A') {
+          const jsonData =
+            sender === 'user'
+              ? rawLogStore[messageId]?.request
+              : messageJsonStore[messageId];
+          showJsonInModal(jsonData);
+        }
+      });
+
+      chatMessages.appendChild(messageElement);
+      
+      // Track streaming messages
+      if (streamingId) {
+        streamingMessages.set(streamingId, messageElement);
+      }
     }
 
-    messageElement.addEventListener('click', (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (target.tagName !== 'A') {
-        const jsonData =
-          sender === 'user'
-            ? rawLogStore[messageId]?.request
-            : messageJsonStore[messageId];
-        showJsonInModal(jsonData);
-      }
-    });
-
-    chatMessages.appendChild(messageElement);
     chatMessages.scrollTop = chatMessages.scrollHeight;
   }
 });
