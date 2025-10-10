@@ -461,24 +461,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const sendMessage = () => {
     const messageText = chatInput.value;
     if (messageText.trim() && !chatInput.disabled) {
-      // Sanitize the user's input before doing anything else
-      const sanitizedMessage = DOMPurify.sanitize(messageText);
-
-      // Optional but recommended: prevent sending messages that are empty after sanitization
-      if (!sanitizedMessage.trim()) {
-        chatInput.value = '';
-        return;
-      }
-
       const messageId = `msg-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
       const metadata = getMessageMetadata();
 
-      // Use the sanitized message when displaying it locally
-      appendMessage('user', sanitizedMessage, messageId);
+      // Display the message locally (sanitize only for display)
+      appendMessage('user', DOMPurify.sanitize(messageText), messageId);
 
-      // Prepare payload
+      // Prepare payload with original unsanitized message
       const payload: Record<string, unknown> = {
-        message: sanitizedMessage,
+        message: messageText,
         id: messageId,
         contextId,
         metadata,
@@ -487,7 +478,7 @@ document.addEventListener('DOMContentLoaded', () => {
         payload.taskId = previousTaskId;
       }
 
-      // Use the sanitized message when sending it to the server
+      // Send the original message to the server
       socket.emit('send_message', payload);
       chatInput.value = '';
     }

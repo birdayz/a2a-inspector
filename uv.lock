@@ -6,6 +6,17 @@ resolution-markers = [
     "python_full_version < '3.13'",
 ]
 
+[manifest]
+members = [
+    "a2a-inspector",
+    "a2a-inspector-workspace",
+]
+
+[[package]]
+name = "a2a-inspector"
+version = "0.1.0"
+source = { virtual = "backend" }
+
 [[package]]
 name = "a2a-inspector-workspace"
 version = "0.1.0"
